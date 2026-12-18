@@ -33,6 +33,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: studio
+          ref: 9415d3d08c41cd52085efbc3d3dd97b6603fa495
       - uses: actions/checkout@v4
         with:
           repository: OpenAEC-Foundation/dynlex
@@ -149,10 +150,33 @@ jobs:
       - name: Build and verify the desktop preview
         working-directory: studio
         shell: bash
+        env:
+          BIM_VERSION: '2026.51.0'
         run: |
           compiler=../dynlex/build/dynlex
           if [[ "$RUNNER_OS" == Windows ]]; then compiler+=.exe; fi
           python -B tools/portable_build.py "$compiler"
+      - name: Test extracted release on its native runner
+        if: runner.os != 'Windows'
+        working-directory: studio
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = 9415d3d08c41cd52085efbc3d3dd97b6603fa495
+          grep -F '"2026.51.0"' build/desktop-native-*/generated/version.dl
+          mkdir "$RUNNER_TEMP/Studio"
+          tar -xzf build/desktop-native-*/Open-BIM-Studio.tar.gz -C "$RUNNER_TEMP/Studio"
+          cd "$RUNNER_TEMP/Studio"
+          file bin/open-bim-studio | grep -E 'x86[-_]64'
+          test -s fonts/osifont.ttf
+          test -s localisation/messages/nl.json
+          test -n "$(find shaders -name '*.spv' -print -quit)"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            otool -L bin/open-bim-studio
+            test -s lib/libharfbuzz.0.dylib
+          else
+            ldd -r bin/open-bim-studio
+          fi
+          ./bin/open-bim-studio --self-test
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
